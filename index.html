@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="robots" content="noindex,nofollow,noarchive">
+  <meta name="theme-color" content="#070a14">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="ADMAS Discovery">
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png">
+  <link rel="apple-touch-icon" sizes="180x180" href="./icons/apple-touch-icon.png">
+  <title>ADMAS DISCOVERY · 私人云端情报中心</title>
+  <link rel="stylesheet" href="./styles.css?v=20261230a">
+</head>
+<body>
+  <!-- Private Lock Screen (Zero Intelligence Loaded Until AES-256-GCM Decrypted) -->
+  <main id="lockScreen" class="lock-screen" aria-label="ADMAS Private Access">
+    <section class="lock-card">
+      <div class="lock-crest">AD</div>
+      <div class="lock-kicker">PRIVATE ENCRYPTED VAULT · 0 AED</div>
+      <h1>ADMAS DISCOVERY</h1>
+      <p class="lock-sub">
+        多设备私人商业情报云端阅读入口<br>
+        端到端 AES-256-GCM 加密 · 未经授权无法读取任何商业情报
+      </p>
+      <form id="unlockForm" autocomplete="off">
+        <label class="field-label" for="passcodeInput">私人访问口令</label>
+        <div class="pass-wrap">
+          <input
+            id="passcodeInput"
+            type="password"
+            placeholder="输入 ADMAS 私人访问口令"
+            required
+            autocomplete="current-password"
+          >
+          <button type="button" id="togglePassBtn" class="ghost-btn" aria-label="显示或隐藏口令">显示</button>
+        </div>
+        <label class="remember-row">
+          <input type="checkbox" id="rememberDevice">
+          <span>在本设备保持解锁状态（仅存本机浏览器，可随时一键锁定）</span>
+        </label>
+        <button type="submit" id="unlockBtn" class="primary-btn">解密并进入情报中心</button>
+        <div id="unlockError" class="error-box hidden" role="alert"></div>
+      </form>
+      <div class="lock-foot">
+        支持 Windows · iPhone · 三星 · 安卓 PWA 主屏安装 · 三星离线仍可查看最近快照
+      </div>
+    </section>
+  </main>
+
+  <!-- Unlocked Multi-Device Reader -->
+  <div id="appShell" class="app-shell hidden">
+    <header class="topbar">
+      <div class="brand-group">
+        <div class="brand-badge">AD</div>
+        <div>
+          <div class="brand-title">ADMAS DISCOVERY <span class="gold-pill">CLOUD</span></div>
+          <div id="syncMeta" class="brand-meta">正在读取同步时间…</div>
+        </div>
+      </div>
+      <div class="top-actions">
+        <span id="netBadge" class="status-pill online">云端快照就绪</span>
+        <select id="historySelect" class="select-ctrl" aria-label="切换历史日期快照"></select>
+        <button type="button" id="refreshBtn" class="tool-btn" title="拉取最新加密快照">↻ 刷新</button>
+        <button type="button" id="installPwaBtn" class="tool-btn hidden" title="添加到手机或桌面主屏幕">📲 安装App</button>
+        <button type="button" id="lockBtn" class="tool-btn danger" title="立即锁定并清除内存明文">🔒 锁定</button>
+      </div>
+    </header>
+
+    <!-- Device Node Status & Multi-Phone Expansion Strip -->
+    <section class="nodes-section">
+      <div class="nodes-header">
+        <span class="nodes-title">多设备采集与同步节点（复用 Google Drive ADMAS 数据中心）</span>
+        <button type="button" id="toggleNodesBtn" class="text-btn">收起/展开</button>
+      </div>
+      <div id="nodesGrid" class="nodes-grid"></div>
+      <div id="radarStrip" class="radar-strip hidden"></div>
+    </section>
+
+    <!-- Sticky Search & Category Controls -->
+    <section class="controls-bar">
+      <div class="search-row">
+        <div class="search-box">
+          <span class="search-icon">🔍</span>
+          <input
+            id="searchInput"
+            type="search"
+            placeholder="搜索标题、品牌、国家、商业模式、中东启发、关键词…"
+            aria-label="关键词搜索"
+          >
+          <button type="button" id="clearSearchBtn" class="clear-btn hidden" aria-label="清空搜索">✕</button>
+        </div>
+        <select id="nodeFilter" class="select-ctrl" aria-label="按来源节点筛选">
+          <option value="">全部来源节点</option>
+          <option value="samsung_primary">📱 三星主节点</option>
+          <option value="ai_creative_lab">🎨 AI 创意实验室</option>
+          <option value="cloud_radar">☁️ 云端雷达 & 报告</option>
+          <option value="xiaomi_china_goods">🇨🇳 小米节点 #1 (中国商品)</option>
+          <option value="xiaomi_china_auto">🚗 小米节点 #2 (中国汽车)</option>
+        </select>
+        <button type="button" id="historyTabBtn" class="tool-btn">🕘 阅读记录</button>
+        <button type="button" id="favTabBtn" class="tool-btn">⭐ 收藏</button>
+      </div>
+
+      <nav id="categoryPills" class="pill-bar" aria-label="情报分类栏目"></nav>
+      <div id="platformPills" class="pill-bar sub-pills hidden" aria-label="视频平台筛选"></div>
+
+      <div class="result-bar">
+        <span id="resultCount">共 0 条情报</span>
+        <span id="syncScheduleHint" class="schedule-hint"></span>
+      </div>
+    </section>
+
+    <!-- Cards Feed -->
+    <main id="cardsRoot" class="cards-grid"></main>
+
+    <footer class="app-footer">
+      ADMAS DISCOVERY 私人云端镜像 · 保留三星本地 <code>http://127.0.0.1:8765</code> 完整不变 · 零新增付费
+    </footer>
+  </div>
+
+  <!-- Full Report Modal (for Daily Markdown Reports) -->
+  <div id="reportModal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h2 id="modalTitle">深度报告</h2>
+        <button type="button" id="closeModalBtn" class="tool-btn">✕ 关闭</button>
+      </div>
+      <div id="modalBody" class="modal-body"></div>
+    </div>
+  </div>
+
+  <script src="./app.js?v=20261230a" defer></script>
+</body>
+</html>
