@@ -12,7 +12,7 @@
   <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png">
   <link rel="apple-touch-icon" sizes="180x180" href="./icons/apple-touch-icon.png">
   <title>ADMAS DISCOVERY · 私人云端情报中心</title>
-  <link rel="stylesheet" href="./styles.css?v=20261230b">
+  <link rel="stylesheet" href="./styles.css?v=20261231a">
 </head>
 <body>
   <!-- Private Lock Screen (Zero Intelligence Loaded Until AES-256-GCM Decrypted) -->
@@ -45,7 +45,7 @@
         <div id="unlockError" class="error-box hidden" role="alert"></div>
       </form>
       <div class="lock-foot">
-        支持 Windows · iPhone · 三星 · 安卓 PWA 主屏安装 · 三星离线仍可查看最近快照
+        支持 Windows · iPhone · 三星 · 小米 PWA 主屏安装 · 联网优先最新快照，离线保留历史缓存
       </div>
     </section>
   </main>
@@ -69,13 +69,14 @@
       </div>
     </header>
 
-    <!-- Device Node Status & Multi-Phone Expansion Strip -->
+    <!-- Device Node Status, Module Freshness & Multi-Phone Expansion Strip -->
     <section class="nodes-section">
       <div class="nodes-header">
-        <span class="nodes-title">多设备采集与同步节点（复用 Google Drive ADMAS 数据中心）</span>
+        <span class="nodes-title">多设备采集与同步节点（区分采集时间 · 云端同步时间 · 设备最后在线时间）</span>
         <button type="button" id="toggleNodesBtn" class="text-btn">收起/展开</button>
       </div>
       <div id="nodesGrid" class="nodes-grid"></div>
+      <div id="moduleFreshnessGrid" class="module-freshness-grid hidden"></div>
       <div id="radarStrip" class="radar-strip hidden"></div>
     </section>
 
@@ -132,6 +133,6 @@
     </div>
   </div>
 
-  <script src="./app.js?v=20261230a" defer></script>
+  <script src="./app.js?v=20261231a" defer></script>
 </body>
 </html>

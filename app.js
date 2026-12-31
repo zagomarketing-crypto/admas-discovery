@@ -18,6 +18,8 @@
     activeNode: "",
     searchQuery: "",
     mode: "feed", // "feed" | "read_history" | "favorites"
+    pageSize: 60,
+    lastRefreshAt: 0,
     deferredInstallPrompt: null,
   };
 
@@ -72,15 +74,19 @@
   }
 
   async function fetchEncryptedJson(relPath, localFallbackKey) {
-    const bust = `${relPath}?t=${Math.floor(Date.now() / 60000)}`;
+    const bust = `${relPath}?t=${Date.now()}`;
     try {
       const res = await fetch(bust, { cache: "no-store" });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const fromSwCache = res.headers.get("X-ADMAS-From-Cache") === "1";
       const data = await res.json();
-      if (localFallbackKey) {
+      if (!data || data.alg !== "AES-256-GCM") {
+        throw new Error("无效的加密快照响应");
+      }
+      if (localFallbackKey && !fromSwCache) {
         try { localStorage.setItem(localFallbackKey, JSON.stringify(data)); } catch (_) {}
       }
-      return { data, fromCache: false };
+      return { data, fromCache: fromSwCache || !navigator.onLine };
     } catch (err) {
       if (localFallbackKey) {
         const cached = localStorage.getItem(localFallbackKey);
@@ -177,13 +183,25 @@
 
   function updateNetworkBadge(fromCache) {
     const badge = $("netBadge");
-    if (!navigator.onLine || fromCache) {
+    if (!navigator.onLine) {
       badge.className = "status-pill offline";
-      badge.textContent = !navigator.onLine ? "离线缓存模式（本地已解密）" : "历史缓存快照";
+      badge.textContent = "离线缓存模式（本地已解密）";
+    } else if (fromCache) {
+      badge.className = "status-pill offline";
+      badge.textContent = "历史缓存快照（联网重试中）";
     } else {
       badge.className = "status-pill online";
-      badge.textContent = "云端快照已同步（三星离线可读）";
+      badge.textContent = "已拉取最新云端快照（离线可用）";
     }
+  }
+
+  function formatSyncHeader(vault) {
+    const cloudSync = vault.synced_at_dubai || vault.synced_at_utc || "-";
+    const dataCol = vault.data_collected_at_dubai || vault.data_collected_at_utc;
+    if (dataCol) {
+      return `云端同步：${cloudSync} · 最新采集：${dataCol} · 共 ${vault.total_items} 条`;
+    }
+    return `云端同步：${cloudSync} · 共 ${vault.total_items} 条`;
   }
 
   function renderNodes() {
@@ -194,7 +212,11 @@
         const isActive = n.status === "active";
         const badgeClass = isActive ? "active" : "reserved";
         const badgeText = isActive ? `已同步 · ${n.item_count} 条` : "预留就绪";
-        const lastInfo = n.last_sync ? `最近同步：${n.last_sync}` : (n.expected_drive_file ? `接入路径：${n.expected_drive_file}` : "等待首次同步");
+        const onlineTs = n.last_online_at || n.last_sync;
+        const lastInfo = onlineTs
+          ? `节点最新数据：${onlineTs}`
+          : (n.expected_drive_file ? `接入路径：${n.expected_drive_file}` : "等待首次同步");
+        const cloudInfo = n.cloud_synced_at && isActive ? `云端同步：${n.cloud_synced_at}` : "";
         return `
           <div class="node-card">
             <div class="node-top">
@@ -203,15 +225,36 @@
             </div>
             <div class="node-sub">${esc(n.role)}</div>
             <div class="node-sub">${esc(lastInfo)}</div>
+            ${cloudInfo ? `<div class="node-sub">${esc(cloudInfo)}</div>` : ""}
           </div>`;
       })
       .join("");
+
+    const modGrid = $("moduleFreshnessGrid");
+    const modMap = (state.vault && state.vault.module_freshness) || null;
+    if (modGrid) {
+      if (modMap && Object.keys(modMap).length > 0) {
+        const todayStr = (state.vault && state.vault.dubai_date) || "";
+        const chips = Object.entries(modMap)
+          .filter(([, m]) => (m.item_count || 0) > 0 || m.collected_at_dubai)
+          .map(([, m]) => {
+            const tsLabel = m.collected_at_dubai ? m.collected_at_dubai.replace(" (迪拜 UTC+4)", "") : "未更新";
+            const isStale = todayStr && m.collected_at_dubai && !m.collected_at_dubai.startsWith(todayStr);
+            return `<span class="mod-chip ${isStale ? "stale" : ""}"><strong>${esc(m.label)}</strong> · ${esc(m.item_count)}条 · 采集 ${esc(tsLabel)}</span>`;
+          });
+        modGrid.innerHTML = chips.join("");
+        modGrid.classList.remove("hidden");
+      } else {
+        modGrid.innerHTML = "";
+        modGrid.classList.add("hidden");
+      }
+    }
 
     const radar = state.vault && state.vault.radar_summary;
     const strip = $("radarStrip");
     if (radar) {
       strip.classList.remove("hidden");
-      strip.textContent = `ADMAS 全球商机雷达：${radar.successful_feeds}/${radar.requested_feeds} 国在线 · 扫描热词 ${radar.total_hot_topics} 条 · 真实命中 ${radar.signal_count} 条 · 更新于 ${radar.generated_at || "-"}`;
+      strip.textContent = `ADMAS 全球商机雷达：${radar.successful_feeds}/${radar.requested_feeds} 国在线 · 扫描热词 ${radar.total_hot_topics} 条 · 真实命中 ${radar.signal_count} 条 · 采集于 ${radar.generated_at_dubai || radar.generated_at || "-"}`;
     } else {
       strip.classList.add("hidden");
     }
@@ -341,7 +384,8 @@
       return;
     }
 
-    const html = list.slice(0, 150).map((it) => {
+    const visibleList = list.slice(0, state.pageSize);
+    const html = visibleList.map((it) => {
       const isHotVideo = it.category === "youtube_trending" || it.category === "global_ads";
       const isSocialRank = it.source_type === "social_ranking";
       const learned =
@@ -403,7 +447,31 @@
         </article>`;
     });
 
-    root.innerHTML = html.join("");
+    const remaining = list.length - visibleList.length;
+    const pagerHtml =
+      remaining > 0
+        ? `<div class="pagination-bar">
+             <button type="button" id="loadMoreBtn" class="tool-btn">加载更多（剩余 ${remaining} 条）</button>
+             <button type="button" id="showAllBtn" class="tool-btn">展开全部 ${list.length} 条</button>
+           </div>`
+        : "";
+
+    root.innerHTML = html.join("") + pagerHtml;
+
+    const loadMoreBtn = $("loadMoreBtn");
+    if (loadMoreBtn) {
+      loadMoreBtn.addEventListener("click", () => {
+        state.pageSize += 60;
+        renderCards();
+      });
+    }
+    const showAllBtn = $("showAllBtn");
+    if (showAllBtn) {
+      showAllBtn.addEventListener("click", () => {
+        state.pageSize = list.length;
+        renderCards();
+      });
+    }
 
     const byId = new Map(list.map((it) => [it.id, it]));
     root.querySelectorAll(".track-read").forEach((el) => {
@@ -434,15 +502,34 @@
     const decrypted = await decryptEnvelope(encVault, state.passcode);
     state.vault = decrypted;
     state.activeSnapshot = snapshotKey;
+    state.pageSize = 60;
+    state.lastRefreshAt = Date.now();
     updateNetworkBadge(fromCache);
 
-    $("syncMeta").textContent = `最近同步：${decrypted.synced_at_dubai || decrypted.synced_at_utc} · 共 ${decrypted.total_items} 条`;
+    $("syncMeta").textContent = formatSyncHeader(decrypted);
     $("syncScheduleHint").textContent = decrypted.sync_schedule_note || "";
     renderNodes();
     renderHistorySelect();
     renderCategoryPills();
     renderPlatformPills();
     renderCards();
+  }
+
+  async function refreshLatestSilently() {
+    if (!state.passcode || !navigator.onLine || state.activeSnapshot !== "latest") return;
+    if (Date.now() - state.lastRefreshAt < 60000) return;
+    try {
+      const { data: encManifest } = await fetchEncryptedJson("./vault/manifest.enc.json", CACHE_MANIFEST_KEY);
+      const manifest = await decryptEnvelope(encManifest, state.passcode);
+      const prevSynced = state.vault && state.vault.synced_at_utc;
+      state.manifest = manifest;
+      if (!prevSynced || (manifest.synced_at_utc && manifest.synced_at_utc !== prevSynced)) {
+        await loadSnapshot("latest");
+      } else {
+        state.lastRefreshAt = Date.now();
+        updateNetworkBadge(false);
+      }
+    } catch (_) {}
   }
 
   async function unlockWithPasscode(passcode, persistOnDevice) {
@@ -466,6 +553,8 @@
       state.manifest = manifest;
       state.vault = latest;
       state.activeSnapshot = "latest";
+      state.pageSize = 60;
+      state.lastRefreshAt = Date.now();
 
       sessionStorage.setItem(SESSION_KEY, passcode);
       if (persistOnDevice) localStorage.setItem(LOCAL_KEY, passcode);
@@ -474,7 +563,7 @@
       $("lockScreen").classList.add("hidden");
       $("appShell").classList.remove("hidden");
       updateNetworkBadge(fromCache);
-      $("syncMeta").textContent = `最近同步：${latest.synced_at_dubai || latest.synced_at_utc} · 共 ${latest.total_items} 条`;
+      $("syncMeta").textContent = formatSyncHeader(latest);
       $("syncScheduleHint").textContent = latest.sync_schedule_note || "";
 
       renderNodes();
@@ -501,6 +590,7 @@
     localStorage.removeItem(LOCAL_KEY);
     $("cardsRoot").innerHTML = "";
     $("nodesGrid").innerHTML = "";
+    if ($("moduleFreshnessGrid")) $("moduleFreshnessGrid").innerHTML = "";
     $("passcodeInput").value = "";
     $("appShell").classList.add("hidden");
     $("lockScreen").classList.remove("hidden");
@@ -537,6 +627,7 @@
 
     $("historySelect").addEventListener("change", (e) => {
       state.mode = "feed";
+      state.pageSize = 60;
       $("historyTabBtn").classList.remove("active");
       $("favTabBtn").classList.remove("active");
       loadSnapshot(e.target.value);
@@ -544,12 +635,14 @@
 
     $("searchInput").addEventListener("input", (e) => {
       state.searchQuery = e.target.value || "";
+      state.pageSize = 60;
       $("clearSearchBtn").classList.toggle("hidden", !state.searchQuery);
       renderCards();
     });
 
     $("clearSearchBtn").addEventListener("click", () => {
       state.searchQuery = "";
+      state.pageSize = 60;
       $("searchInput").value = "";
       $("clearSearchBtn").classList.add("hidden");
       renderCards();
@@ -557,11 +650,13 @@
 
     $("nodeFilter").addEventListener("change", (e) => {
       state.activeNode = e.target.value || "";
+      state.pageSize = 60;
       renderCards();
     });
 
     $("historyTabBtn").addEventListener("click", () => {
       state.mode = state.mode === "read_history" ? "feed" : "read_history";
+      state.pageSize = 60;
       $("historyTabBtn").classList.toggle("active", state.mode === "read_history");
       $("favTabBtn").classList.remove("active");
       state.activeCategory = "all";
@@ -572,6 +667,7 @@
 
     $("favTabBtn").addEventListener("click", () => {
       state.mode = state.mode === "favorites" ? "feed" : "favorites";
+      state.pageSize = 60;
       $("favTabBtn").classList.toggle("active", state.mode === "favorites");
       $("historyTabBtn").classList.remove("active");
       state.activeCategory = "all";
@@ -582,6 +678,9 @@
 
     $("toggleNodesBtn").addEventListener("click", () => {
       $("nodesGrid").classList.toggle("hidden");
+      if ($("moduleFreshnessGrid") && $("moduleFreshnessGrid").innerHTML) {
+        $("moduleFreshnessGrid").classList.toggle("hidden");
+      }
     });
 
     $("closeModalBtn").addEventListener("click", () => $("reportModal").classList.add("hidden"));
@@ -589,8 +688,16 @@
       if (e.target === $("reportModal")) $("reportModal").classList.add("hidden");
     });
 
-    window.addEventListener("online", () => updateNetworkBadge(false));
+    window.addEventListener("online", () => {
+      updateNetworkBadge(false);
+      refreshLatestSilently();
+    });
     window.addEventListener("offline", () => updateNetworkBadge(true));
+    document.addEventListener("visibilitychange", () => {
+      if (document.visibilityState === "visible") {
+        refreshLatestSilently();
+      }
+    });
 
     // PWA Install Prompt
     window.addEventListener("beforeinstallprompt", (e) => {
@@ -608,7 +715,21 @@
     });
 
     if ("serviceWorker" in navigator) {
-      navigator.serviceWorker.register("./sw.js").catch(() => {});
+      navigator.serviceWorker
+        .register("./sw.js", { updateViaCache: "none" })
+        .then((reg) => {
+          if (reg.waiting) reg.waiting.postMessage({ type: "SKIP_WAITING" });
+          reg.addEventListener("updatefound", () => {
+            const nw = reg.installing;
+            if (!nw) return;
+            nw.addEventListener("statechange", () => {
+              if (nw.state === "installed" && navigator.serviceWorker.controller) {
+                nw.postMessage({ type: "SKIP_WAITING" });
+              }
+            });
+          });
+        })
+        .catch(() => {});
     }
 
     // Auto-unlock only if this browser already has an active unlocked session/device token
