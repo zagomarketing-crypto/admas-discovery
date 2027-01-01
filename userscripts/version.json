@@ -1,0 +1,54 @@
+{
+  "module": "global-vision",
+  "name_zh": "全球视野与视频发现",
+  "name_en": "ADMAS Global Vision",
+  "version": "1.1.0",
+  "baseline_version": "1.0.0 (Samsung Edge + Tampermonkey)",
+  "released_at": "2027-01-01",
+  "gateway_version": "0.5.1",
+  "install_url": "https://admas-ai-gateway-xwyld6bwrq-ew.a.run.app/global-vision/admas-global-vision.user.js",
+  "update_url": "https://admas-ai-gateway-xwyld6bwrq-ew.a.run.app/global-vision/admas-global-vision.meta.js",
+  "mirror_install_url": "https://zagomarketing-crypto.github.io/admas-discovery/userscripts/admas-global-vision.user.js",
+  "compatible_devices": [
+    {
+      "device": "三星手机 / 折叠屏 (Samsung Edge + Tampermonkey)",
+      "status": "verified",
+      "notes": "完整兼容 m.youtube.com 与 www.youtube.com，支持安全区悬浮按钮与 SPA 切换"
+    },
+    {
+      "device": "小米手机 (Edge / Kiwi + Tampermonkey)",
+      "status": "verified",
+      "notes": "适配 360px-412px 窄屏弹窗与触控按钮，支持本地离线缓存"
+    },
+    {
+      "device": "Windows Edge + Tampermonkey",
+      "status": "verified",
+      "notes": "原生一键安装 .user.js，自动识别桌面端标题/频道并支持 @updateURL 自动更新"
+    },
+    {
+      "device": "Windows Chrome + Tampermonkey",
+      "status": "verified",
+      "notes": "开启扩展开发者模式后支持一键安装、自动更新与 GM_xmlhttpRequest 鉴权同步"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "1.1.0",
+      "date": "2027-01-01",
+      "highlights": [
+        "正式纳入 GitHub 统一版本管理，新增 .user.js 一键安装与 @updateURL/@downloadURL 自动更新机制",
+        "新增 YouTube 视频一键收藏到 ADMAS（链接、标题、频道、分类、时间、个人备注与来源设备）",
+        "双层容错保存：本机 Tampermonkey 缓存 + Bearer 鉴权同步至 ADMAS AI Gateway 私人视频知识库",
+        "支持 ChatGPT、Claude、Gemini 通过 Gateway MCP 工具统一读取个人收藏与每日精选视频库",
+        "全面兼容三星 Edge、小米手机、Windows Edge、Windows Chrome（桌面版与 m.youtube.com 移动版）"
+      ]
+    },
+    {
+      "version": "1.0.0",
+      "date": "2026-12-30",
+      "highlights": [
+        "三星 Edge + Tampermonkey 首发运行 ADMAS 全球视频探索，支持跨地区高热视频一键探索"
+      ]
+    }
+  ]
+}
